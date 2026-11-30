@@ -1,0 +1,6 @@
+{
+  "name": "TableOrder",
+  "description": "QR-based mobile restaurant ordering, live kitchen display, and owner management system.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

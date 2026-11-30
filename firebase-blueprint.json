@@ -1,0 +1,302 @@
+{
+  "entities": {
+    "StaffMember": {
+      "title": "StaffMember",
+      "description": "Authorized staff role record keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "role": {
+          "type": "string",
+          "description": "Staff role determining kitchen or owner access.",
+          "enum": ["owner", "kitchen"]
+        }
+      },
+      "required": ["role"]
+    },
+    "MenuItem": {
+      "title": "MenuItem",
+      "description": "Restaurant dish item displayed on the customer menu.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Dish display name.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "category": {
+          "type": "string",
+          "description": "Menu category grouping.",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "price": {
+          "type": "number",
+          "description": "Price in Indian Rupees (INR)."
+        },
+        "description": {
+          "type": "string",
+          "description": "Optional short description of the dish.",
+          "minLength": 0,
+          "maxLength": 300
+        },
+        "isVeg": {
+          "type": "boolean",
+          "description": "Vegetarian indicator."
+        },
+        "available": {
+          "type": "boolean",
+          "description": "Whether the item can currently be ordered."
+        },
+        "imageUrl": {
+          "type": "string",
+          "description": "Optional dish image path or URL.",
+          "minLength": 0,
+          "maxLength": 500
+        },
+        "spiceLevel": {
+          "type": "string",
+          "description": "Spice level indicator.",
+          "enum": ["", "mild", "medium", "hot"]
+        },
+        "bestseller": {
+          "type": "boolean",
+          "description": "Marks popular signature dishes."
+        },
+        "prepMins": {
+          "type": "number",
+          "description": "Approximate preparation time in minutes (0-180)."
+        },
+        "allergens": {
+          "type": "string",
+          "description": "Ingredients or allergen note.",
+          "minLength": 0,
+          "maxLength": 150
+        }
+      },
+      "required": ["name", "category", "price", "description", "isVeg", "available", "imageUrl"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Customer table order storing only item IDs and quantities (no prices or totals).",
+      "type": "object",
+      "properties": {
+        "tableId": {
+          "type": "string",
+          "description": "Table number or short identifier.",
+          "minLength": 1,
+          "maxLength": 16,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the customer who placed the order.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "items": {
+          "type": "array",
+          "description": "Bounded list (1 to 30) of { id, qty } entries."
+        },
+        "note": {
+          "type": "string",
+          "description": "Optional kitchen preparation note.",
+          "minLength": 0,
+          "maxLength": 200
+        },
+        "status": {
+          "type": "string",
+          "description": "Live order fulfillment status.",
+          "enum": ["new", "preparing", "ready", "served", "paid"]
+        },
+        "payMethod": {
+          "type": "string",
+          "description": "Requested bill settlement method.",
+          "enum": ["", "cash", "counter"]
+        },
+        "billRequested": {
+          "type": "boolean",
+          "description": "True once the customer has requested the bill."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the order was created."
+        }
+      },
+      "required": ["tableId", "uid", "items", "note", "status", "payMethod", "billRequested", "createdAt"]
+    },
+    "WaiterCall": {
+      "title": "WaiterCall",
+      "description": "Customer request for table assistance.",
+      "type": "object",
+      "properties": {
+        "tableId": {
+          "type": "string",
+          "description": "Table number or short identifier.",
+          "minLength": 1,
+          "maxLength": 16,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "done": {
+          "type": "boolean",
+          "description": "Whether staff has acknowledged the waiter call."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the call was created."
+        }
+      },
+      "required": ["tableId", "done", "createdAt"]
+    },
+    "Review": {
+      "title": "Review",
+      "description": "Guest order rating and feedback keyed by orderId.",
+      "type": "object",
+      "properties": {
+        "orderId": {
+          "type": "string",
+          "description": "Matching order document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "uid": {
+          "type": "string",
+          "description": "Customer Auth UID.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "tableId": {
+          "type": "string",
+          "description": "Table number or identifier.",
+          "minLength": 1,
+          "maxLength": 16,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "rating": {
+          "type": "number",
+          "description": "Integer star rating from 1 to 5."
+        },
+        "tags": {
+          "type": "array",
+          "description": "Optional quick feedback tags."
+        },
+        "comment": {
+          "type": "string",
+          "description": "Optional guest review comment.",
+          "minLength": 0,
+          "maxLength": 300
+        },
+        "couponCode": {
+          "type": "string",
+          "description": "One-time complimentary thank-you code.",
+          "minLength": 4,
+          "maxLength": 16,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "hidden": {
+          "type": "boolean",
+          "description": "Owner moderation toggle hiding review from public display."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when review was submitted."
+        }
+      },
+      "required": ["orderId", "uid", "tableId", "rating", "tags", "comment", "couponCode", "hidden", "createdAt"]
+    },
+    "RestaurantSettings": {
+      "title": "RestaurantSettings",
+      "description": "Restaurant configuration stored at settings/main.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Restaurant display name.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "tagline": {
+          "type": "string",
+          "description": "Short restaurant tagline shown in hero header.",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "logoUrl": {
+          "type": "string",
+          "description": "Optional restaurant logo image URL.",
+          "minLength": 0,
+          "maxLength": 500
+        },
+        "wifiName": {
+          "type": "string",
+          "description": "Guest WiFi SSID.",
+          "minLength": 0,
+          "maxLength": 60
+        },
+        "wifiPass": {
+          "type": "string",
+          "description": "Guest WiFi password.",
+          "minLength": 0,
+          "maxLength": 60
+        },
+        "reviewLink": {
+          "type": "string",
+          "description": "Google review URL opened in a new tab.",
+          "minLength": 0,
+          "maxLength": 300
+        },
+        "prepTime": {
+          "type": "string",
+          "description": "Approximate preparation time displayed to guests.",
+          "minLength": 0,
+          "maxLength": 40
+        },
+        "prepMinsDefault": {
+          "type": "number",
+          "description": "Numeric default prep time in minutes for live countdowns."
+        },
+        "complimentaryOffer": {
+          "type": "string",
+          "description": "Complimentary thank-you message shown after submitting an in-app review.",
+          "minLength": 0,
+          "maxLength": 160
+        },
+        "tableCount": {
+          "type": "number",
+          "description": "Number of dining tables configured for QR ordering (1-60)."
+        }
+      },
+      "required": ["name", "wifiName", "wifiPass", "reviewLink", "prepTime"]
+    }
+  },
+  "firestore": {
+    "/staff/{uid}": {
+      "schema": { "$ref": "#/entities/StaffMember" },
+      "description": "Role lookup documents for owner and kitchen staff."
+    },
+    "/menu/{itemId}": {
+      "schema": { "$ref": "#/entities/MenuItem" },
+      "description": "Publicly readable restaurant menu items managed by the owner."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Customer orders without prices or totals."
+    },
+    "/calls/{callId}": {
+      "schema": { "$ref": "#/entities/WaiterCall" },
+      "description": "Customer waiter call requests."
+    },
+    "/reviews/{orderId}": {
+      "schema": { "$ref": "#/entities/Review" },
+      "description": "Guest reviews linked 1:1 to served/paid orders."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/RestaurantSettings" },
+      "description": "Singleton restaurant settings document at settings/main."
+    }
+  }
+}

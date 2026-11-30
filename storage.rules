@@ -1,0 +1,50 @@
+rules_version = '2';
+
+// Firebase Cloud Storage Security Rules for TableOrder Menu Images
+// Publish these rules in Firebase Console -> Storage -> Rules.
+//
+// IMPORTANT NOTE ON NAMED FIRESTORE DATABASES:
+// Firebase Storage cross-service rules (firestore.exists / firestore.get) can only
+// query the project's "(default)" Firestore database. Ensure the owner's
+// `staff/{uid}` document ({ role: "owner" }) also exists in the "(default)" Firestore
+// database so `isOwner()` authorizes uploads and deletions correctly.
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Deny all other paths by default
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedInOwner() {
+      return request.auth != null &&
+        request.auth.token.firebase.sign_in_provider != 'anonymous' &&
+        firestore.exists(/databases/(default)/documents/staff/$(request.auth.uid)) &&
+        firestore.get(/databases/(default)/documents/staff/$(request.auth.uid)).data.role == 'owner';
+    }
+
+    function isValidMenuImageUpload() {
+      return request.resource != null &&
+        request.resource.size > 0 &&
+        request.resource.size <= 5 * 1024 * 1024 &&
+        request.resource.contentType != null &&
+        request.resource.contentType.matches('image/(jpeg|jpg|png|webp)');
+    }
+
+    match /menu-images/{itemId}/{fileName} {
+      // Customers and public guests can view menu dish photos
+      allow read: if true;
+
+      // Only the authenticated owner (non-anonymous, role == "owner") can upload or replace images
+      allow create, update: if isSignedInOwner() &&
+        isValidMenuImageUpload() &&
+        itemId.matches('^[a-zA-Z0-9_-]{1,128}$') &&
+        fileName.matches('^[a-zA-Z0-9._-]{1,128}$');
+
+      // Only the authenticated owner can delete menu images
+      allow delete: if isSignedInOwner() &&
+        itemId.matches('^[a-zA-Z0-9_-]{1,128}$') &&
+        fileName.matches('^[a-zA-Z0-9._-]{1,128}$');
+    }
+  }
+}

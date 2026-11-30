@@ -1,0 +1,248 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAuthenticatedStaffUser() {
+      return isSignedIn() && request.auth.token.firebase.sign_in_provider != 'anonymous';
+    }
+
+    function isOwner() {
+      return isAuthenticatedStaffUser() &&
+        exists(/databases/$(database)/documents/staff/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.role == 'owner';
+    }
+
+    function isKitchen() {
+      return isAuthenticatedStaffUser() &&
+        exists(/databases/$(database)/documents/staff/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.role == 'kitchen';
+    }
+
+    function isStaff() {
+      return isOwner() || isKitchen();
+    }
+
+    // Entity validation helpers (synchronized with firebase-blueprint.json)
+    function isValidMenuItem(data) {
+      return data.keys().hasAll(['name', 'category', 'price', 'description', 'isVeg', 'available', 'imageUrl']) &&
+        data.keys().hasOnly(['name', 'category', 'price', 'description', 'isVeg', 'available', 'imageUrl', 'spiceLevel', 'bestseller', 'prepMins', 'allergens']) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 40 &&
+        data.price is number && data.price > 0 && data.price <= 100000 &&
+        data.description is string && data.description.size() <= 300 &&
+        data.isVeg is bool &&
+        data.available is bool &&
+        data.imageUrl is string && data.imageUrl.size() <= 500 &&
+        (!('spiceLevel' in data) || (data.spiceLevel is string && data.spiceLevel in ['', 'mild', 'medium', 'hot'])) &&
+        (!('bestseller' in data) || data.bestseller is bool) &&
+        (!('prepMins' in data) || (data.prepMins is number && data.prepMins >= 0 && data.prepMins <= 180)) &&
+        (!('allergens' in data) || (data.allergens is string && data.allergens.size() <= 150));
+    }
+
+    function isValidSettings(data) {
+      return data.keys().hasAll(['name', 'wifiName', 'wifiPass', 'reviewLink', 'prepTime']) &&
+        data.keys().hasOnly(['name', 'wifiName', 'wifiPass', 'reviewLink', 'prepTime', 'tagline', 'logoUrl', 'complimentaryOffer', 'prepMinsDefault', 'tableCount']) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.wifiName is string && data.wifiName.size() <= 60 &&
+        data.wifiPass is string && data.wifiPass.size() <= 60 &&
+        data.reviewLink is string && data.reviewLink.size() <= 300 &&
+        data.prepTime is string && data.prepTime.size() <= 40 &&
+        (!('tagline' in data) || (data.tagline is string && data.tagline.size() <= 120)) &&
+        (!('logoUrl' in data) || (data.logoUrl is string && data.logoUrl.size() <= 500)) &&
+        (!('complimentaryOffer' in data) || (data.complimentaryOffer is string && data.complimentaryOffer.size() <= 160)) &&
+        (!('prepMinsDefault' in data) || (data.prepMinsDefault is number && data.prepMinsDefault >= 0 && data.prepMinsDefault <= 180)) &&
+        (!('tableCount' in data) || (data.tableCount is int && data.tableCount >= 1 && data.tableCount <= 60));
+    }
+
+    function isValidOrderItem(item) {
+      return item is map &&
+        item.keys().hasAll(['id', 'qty']) &&
+        item.keys().hasOnly(['id', 'qty']) &&
+        item.id is string && item.id.size() >= 1 && item.id.size() <= 128 &&
+        item.qty is int && item.qty >= 1 && item.qty <= 20;
+    }
+
+    function isValidOrder(data) {
+      return data.keys().hasAll(['tableId', 'uid', 'items', 'note', 'status', 'payMethod', 'billRequested', 'createdAt']) &&
+        data.keys().hasOnly(['tableId', 'uid', 'items', 'note', 'status', 'payMethod', 'billRequested', 'createdAt']) &&
+        data.tableId is string && data.tableId.size() >= 1 && data.tableId.size() <= 16 && data.tableId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+        data.items is list && data.items.size() >= 1 && data.items.size() <= 30 &&
+        isValidOrderItem(data.items[0]) &&
+        data.note is string && data.note.size() <= 200 &&
+        data.status in ['new', 'preparing', 'ready', 'served', 'paid'] &&
+        data.payMethod in ['', 'cash', 'counter'] &&
+        data.billRequested is bool &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidCall(data) {
+      return data.keys().hasAll(['tableId', 'done', 'createdAt']) &&
+        data.keys().hasOnly(['tableId', 'done', 'createdAt']) &&
+        data.tableId is string && data.tableId.size() >= 1 && data.tableId.size() <= 16 && data.tableId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.done is bool &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidReview(data) {
+      return data.keys().hasAll(['orderId', 'uid', 'tableId', 'rating', 'tags', 'comment', 'couponCode', 'hidden', 'createdAt']) &&
+        data.keys().hasOnly(['orderId', 'uid', 'tableId', 'rating', 'tags', 'comment', 'couponCode', 'hidden', 'createdAt']) &&
+        data.orderId is string && data.orderId.size() >= 1 && data.orderId.size() <= 128 && data.orderId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+        data.tableId is string && data.tableId.size() >= 1 && data.tableId.size() <= 16 && data.tableId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.rating is int && data.rating >= 1 && data.rating <= 5 &&
+        data.tags is list && data.tags.size() <= 5 &&
+        data.tags.hasOnly(['Tasty food', 'Fast service', 'Great ambience', 'Value for money', 'Needs improvement']) &&
+        data.comment is string && data.comment.size() <= 300 &&
+        data.couponCode is string && data.couponCode.size() >= 4 && data.couponCode.size() <= 16 && data.couponCode.matches('^[A-Z0-9\\-]+$') &&
+        data.hidden is bool &&
+        data.createdAt is timestamp;
+    }
+
+    // Staff collection: user can read only their own non-anonymous role record; no client writes
+    match /staff/{uid} {
+      allow get: if isAuthenticatedStaffUser() && isValidId(uid) && request.auth.uid == uid;
+      allow list: if false;
+      allow write: if false;
+    }
+
+    // Menu: public read, write only for owner (kitchen cannot modify menu or prices)
+    match /menu/{itemId} {
+      allow get: if isValidId(itemId);
+      allow list: if true;
+      allow create: if isValidId(itemId) && isValidMenuItem(incoming()) && isOwner();
+      allow update: if isValidId(itemId) && isValidMenuItem(incoming()) && isOwner();
+      allow delete: if isValidId(itemId) && isOwner();
+    }
+
+    // Settings: readable by guests & owner; explicitly denied for kitchen staff (protects WiFi & settings); write only for owner
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId) && settingId == 'main' && !isKitchen();
+      allow list: if false;
+      allow create: if isValidId(settingId) && settingId == 'main' && isValidSettings(incoming()) && isOwner();
+      allow update: if isValidId(settingId) && settingId == 'main' && isValidSettings(incoming()) && isOwner();
+      allow delete: if false;
+    }
+
+    // Orders:
+    // - Customer creates own, reads own, updates billRequested+payMethod on own unpaid orders
+    // - Kitchen reads all, updates ONLY operational `status` field (billRequested & payMethod remain immutable for kitchen)
+    // - Owner reads all, updates status/billRequested/payMethod, and deletes
+    match /orders/{orderId} {
+      allow get: if isSignedIn() && isValidId(orderId) && (existing().uid == request.auth.uid || isStaff());
+      allow list: if isSignedIn() && (resource.data.uid == request.auth.uid || isStaff());
+      allow create: if isSignedIn() &&
+        isValidId(orderId) &&
+        isValidOrder(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().status == 'new' &&
+        incoming().billRequested == false &&
+        incoming().payMethod == '' &&
+        incoming().createdAt == request.time;
+      allow update: if isSignedIn() &&
+        isValidId(orderId) &&
+        isValidOrder(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().tableId == existing().tableId &&
+        incoming().items == existing().items &&
+        incoming().note == existing().note &&
+        incoming().createdAt == existing().createdAt && (
+          // Owner full operational updates
+          (isOwner() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'billRequested', 'payMethod'])) ||
+          // Kitchen strictly limited to updating operational order status only
+          (
+            isKitchen() &&
+            incoming().billRequested == existing().billRequested &&
+            incoming().payMethod == existing().payMethod &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status'])
+          ) ||
+          // Customer bill request on own unpaid order
+          (
+            existing().uid == request.auth.uid &&
+            existing().status != 'paid' &&
+            incoming().status == existing().status &&
+            incoming().billRequested == true &&
+            incoming().payMethod in ['cash', 'counter'] &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['billRequested', 'payMethod'])
+          )
+        );
+      allow delete: if isValidId(orderId) && isOwner();
+    }
+
+    // Waiter calls: customer creates with done == false; staff (kitchen/owner) reads and updates ONLY done field; owner deletes
+    match /calls/{callId} {
+      allow get: if isValidId(callId) && isStaff();
+      allow list: if isStaff();
+      allow create: if isSignedIn() &&
+        isValidId(callId) &&
+        isValidCall(incoming()) &&
+        incoming().done == false &&
+        incoming().createdAt == request.time;
+      allow update: if isValidId(callId) &&
+        isValidCall(incoming()) &&
+        incoming().tableId == existing().tableId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['done']) &&
+        isStaff();
+      allow delete: if isValidId(callId) && isOwner();
+    }
+
+    // Reviews: 1 per served/paid order; public read only where hidden == false; owner reads all, hides/unhides, or deletes
+    match /reviews/{orderId} {
+      allow get: if isValidId(orderId) && (
+        existing().hidden == false ||
+        (isSignedIn() && existing().uid == request.auth.uid) ||
+        isOwner()
+      );
+      allow list: if resource.data.hidden == false ||
+        (isSignedIn() && resource.data.uid == request.auth.uid) ||
+        isOwner();
+      allow create: if isSignedIn() &&
+        isValidId(orderId) &&
+        isValidReview(incoming()) &&
+        incoming().orderId == orderId &&
+        incoming().uid == request.auth.uid &&
+        incoming().hidden == false &&
+        incoming().createdAt == request.time &&
+        exists(/databases/$(database)/documents/orders/$(orderId)) &&
+        get(/databases/$(database)/documents/orders/$(orderId)).data.uid == request.auth.uid &&
+        get(/databases/$(database)/documents/orders/$(orderId)).data.status in ['served', 'paid'] &&
+        incoming().tableId == get(/databases/$(database)/documents/orders/$(orderId)).data.tableId;
+      allow update: if isValidId(orderId) &&
+        isOwner() &&
+        isValidReview(incoming()) &&
+        incoming().orderId == existing().orderId &&
+        incoming().uid == existing().uid &&
+        incoming().tableId == existing().tableId &&
+        incoming().rating == existing().rating &&
+        incoming().tags == existing().tags &&
+        incoming().comment == existing().comment &&
+        incoming().couponCode == existing().couponCode &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['hidden']);
+      allow delete: if isValidId(orderId) && isOwner();
+    }
+  }
+}
